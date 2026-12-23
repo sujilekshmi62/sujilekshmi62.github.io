@@ -9,7 +9,7 @@
 <title>Sujilekshmi S B — Educator &amp; Computer Applications Graduate</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A2540'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='700' fill='%23FFFFFF' text-anchor='middle'%3ESB%3C/text%3E%3C/svg%3E" />
 
-<script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=NvmdmdV0GVTv-WePcLg14150supKgcMFGkw3pID4aaLq50ejXpiEOGzLbC5KvMwaKajHAFjel1Nf6ih2CjK1w1q6hlcStKsVh7hJDwDo0Egu7BUZSseDBE-R9FWluHM65aBCtwBfu2cEm9bZrXwEWHrrznY_Fv6GUgb0uEqq-xZyx8ClplOQLEe7ddIoc9eqnZnKCf2bSRy9iYJQYh5Vj2El89iVvX_IbrRLcSmlU_s" charset="UTF-8"></script><style>
+<style>
   /* ============================================================
      DESIGN TOKENS
      ============================================================ */
@@ -115,6 +115,9 @@
     -webkit-backdrop-filter: saturate(180%) blur(14px);
     border-bottom: 1px solid transparent;
     transition: background .35s ease, border-color .35s ease, box-shadow .35s ease;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .site-header { background: var(--white); }
   }
   .site-header.is-scrolled {
     background: rgba(255, 255, 255, .95);
@@ -725,14 +728,15 @@
      SCROLL REVEAL
      ============================================================ */
   .reveal {
-    opacity: 0;
-    transform: translateY(22px);
     transition: opacity .8s var(--ease), transform .8s var(--ease);
     transition-delay: var(--d, 0ms);
+  }
+  html.js-anim .reveal {
+    opacity: 0;
+    transform: translateY(22px);
     will-change: opacity, transform;
   }
-  .reveal.is-in { opacity: 1; transform: none; }
-  .no-js .reveal { opacity: 1; transform: none; }
+  html.js-anim .reveal.is-in { opacity: 1; transform: none; }
 
   /* ============================================================
      RESPONSIVE
@@ -793,6 +797,18 @@
     .nav-links { max-height: calc(100vh - var(--header-h)); overflow-y: auto; }
   }
 
+  /* Older engines without flex gap: space the items with margins instead */
+  @supports not (gap: 1rem) {
+    .hero-actions > * + * { margin-left: 12px; margin-top: 0; }
+    .chips > * + * { margin-left: 8px; }
+    .hero-meta > * + * { margin-left: 18px; }
+    .nav-links > * + * { margin-left: 8px; }
+    @media (max-width: 780px) {
+      .hero-actions > * + * { margin-left: 0; margin-top: 12px; }
+      .nav-links > * + * { margin-left: 0; margin-top: 2px; }
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after {
@@ -810,7 +826,7 @@
   }
 </style>
 </head>
-<body class="no-js">
+<body>
 
 <a class="skip-link" href="#main" style="position:absolute;left:-9999px;top:0;background:#0A2540;color:#fff;padding:12px 18px;border-radius:0 0 10px 0;z-index:200;">Skip to content</a>
 
@@ -1206,8 +1222,6 @@
 (function () {
   "use strict";
 
-  document.body.classList.remove("no-js");
-
   var header = document.getElementById("siteHeader");
   var navToggle = document.getElementById("navToggle");
   var navLinks = document.getElementById("navLinks");
@@ -1271,20 +1285,76 @@
 
   /* ---------- Scroll reveal ---------- */
   var revealItems = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+  var revealObserver = null;
 
-  if (!("IntersectionObserver" in window) || reduceMotion) {
+  function revealAll() {
     revealItems.forEach(function (el) { el.classList.add("is-in"); });
-  } else {
-    var revealObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-in");
-          revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+    if (revealObserver) revealObserver.disconnect();
+  }
 
-    revealItems.forEach(function (el) { revealObserver.observe(el); });
+  function inView(el) {
+    var r = el.getBoundingClientRect();
+    return r.top < (window.innerHeight || 0) && r.bottom > 0;
+  }
+
+  /* Anything already on screen is shown at once — no waiting for an observer. */
+  function revealInView() {
+    revealItems.forEach(function (el) {
+      if (inView(el)) el.classList.add("is-in");
+    });
+  }
+
+  var animate = !reduceMotion && "IntersectionObserver" in window;
+
+  if (!animate) {
+    revealAll();
+  } else {
+    try {
+      document.documentElement.classList.add("js-anim");
+      revealInView();
+
+      revealObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-in");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+
+      revealItems.forEach(function (el) {
+        if (!el.classList.contains("is-in")) revealObserver.observe(el);
+      });
+
+      /* Safety net: if the observer never fires (some in-app browsers),
+         show everything rather than leave the page blank. */
+      function checkStuck() {
+        var stuck = revealItems.some(function (el) {
+          return !el.classList.contains("is-in") && inView(el);
+        });
+        if (stuck) revealAll();
+      }
+      window.setTimeout(checkStuck, 1500);
+
+      /* Reveal on scroll ourselves too, so content still appears in browsers
+         where the observer never fires. */
+      var scrollQueued = false;
+      function onRevealScroll() {
+        if (scrollQueued) return;
+        scrollQueued = true;
+        window.requestAnimationFrame(function () {
+          scrollQueued = false;
+          revealInView();
+        });
+      }
+      window.addEventListener("scroll", onRevealScroll, { passive: true });
+      window.addEventListener("resize", onRevealScroll, { passive: true });
+      window.addEventListener("pageshow", function (e) {
+        if (e.persisted) revealAll();
+      });
+    } catch (err) {
+      revealAll();
+    }
   }
 
   /* ---------- Scroll spy for nav ---------- */
